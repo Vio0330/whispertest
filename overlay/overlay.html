@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subtitle Overlay</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            font-family: 'Arial', 'Helvetica', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            -webkit-app-region: no-drag;
+        }
+
+        .subtitle-container {
+            width: 100%;
+            text-align: center;
+            padding: 10px;
+        }
+
+        /* 녹음 상태 표시기 제거됨 */
+
+        .subtitle-box {
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 8px;
+            padding: 8px 16px;
+            margin-bottom: 5px;
+            display: inline-block;
+            max-width: 90%;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease-out;
+        }
+
+        .subtitle-box.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .original-text {
+            color: #ffdd44;
+            font-size: 18px;
+            font-weight: 400;
+            margin-bottom: 5px;
+            line-height: 1.3;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            transition: all 0.2s ease-out;
+        }
+
+        .translated-text {
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 500;
+            line-height: 1.3;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            transition: all 0.2s ease-out;
+        }
+
+        /* 테스트 컨트롤 제거됨 */
+    </style>
+</head>
+<body>
+    <!-- 자막 컨테이너 -->
+    <div class="subtitle-container" id="subtitleContainer">
+        <!-- 자막이 여기에 동적으로 추가됩니다 -->
+    </div>
+
+    <script>
+        class SubtitleOverlay {
+            constructor() {
+                this.container = document.getElementById('subtitleContainer');
+                this.maxSubtitles = 2;  // 최대 2개 표시
+                this.subtitles = [];
+            }
+
+            addSubtitle(originalText, translatedText) {
+                // 기존 자막이 있으면 텍스트만 업데이트
+                if (this.subtitles.length > 0) {
+                    this.updateLastSubtitle(originalText, translatedText);
+                    return;
+                }
+                
+                // 새 자막 박스 생성 (최초 1회만)
+                const subtitleBox = document.createElement('div');
+                subtitleBox.className = 'subtitle-box';
+                
+                const originalDiv = document.createElement('div');
+                originalDiv.className = 'original-text';
+                originalDiv.textContent = originalText;
+                
+                const translatedDiv = document.createElement('div');
+                translatedDiv.className = 'translated-text';
+                translatedDiv.textContent = translatedText;
+                
+                subtitleBox.appendChild(originalDiv);
+                subtitleBox.appendChild(translatedDiv);
+                
+                // 컨테이너에 추가
+                this.container.appendChild(subtitleBox);
+                this.subtitles.push(subtitleBox);
+                
+                // 애니메이션 효과
+                setTimeout(() => {
+                    subtitleBox.classList.add('show');
+                }, 50);
+            }
+
+            updateLastSubtitle(originalText, translatedText) {
+                if (this.subtitles.length > 0) {
+                    const lastSubtitle = this.subtitles[this.subtitles.length - 1];
+                    const originalDiv = lastSubtitle.querySelector('.original-text');
+                    const translatedDiv = lastSubtitle.querySelector('.translated-text');
+                    
+                    if (originalDiv) originalDiv.textContent = originalText;
+                    if (translatedDiv) translatedDiv.textContent = translatedText;
+                }
+            }
+
+            limitSubtitles() {
+                while (this.subtitles.length > this.maxSubtitles) {
+                    const oldSubtitle = this.subtitles.shift();
+                    oldSubtitle.style.opacity = '0';
+                    oldSubtitle.style.transform = 'translateY(-20px)';
+                    
+                    setTimeout(() => {
+                        if (oldSubtitle.parentNode) {
+                            oldSubtitle.remove();
+                        }
+                    }, 300);
+                }
+            }
+
+            clearSubtitles() {
+                this.subtitles.forEach((subtitle, index) => {
+                    setTimeout(() => {
+                        subtitle.style.opacity = '0';
+                        subtitle.style.transform = 'translateY(-20px)';
+                        setTimeout(() => {
+                            if (subtitle.parentNode) {
+                                subtitle.remove();
+                            }
+                        }, 300);
+                    }, index * 100);
+                });
+                this.subtitles = [];
+            }
+        }
+
+        // 전역 인스턴스 생성
+        const subtitleOverlay = new SubtitleOverlay();
+
+        // 테스트 함수들 제거됨
+
+        // 외부에서 호출 가능한 함수들
+        window.addSubtitle = (original, translated) => {
+            subtitleOverlay.addSubtitle(original, translated);
+        };
+
+        window.updateSubtitle = (original, translated) => {
+            subtitleOverlay.updateLastSubtitle(original, translated);
+        };
+
+        window.clearAllSubtitles = () => {
+            subtitleOverlay.clearSubtitles();
+        };
+
+        // 파일 기반 자막 데이터 폴링
+        let lastTimestamp = 0;
+        
+        function pollSubtitleData() {
+            fetch('./subtitle_data.json?' + Date.now())  // 캐시 방지
+                .then(response => {
+                    if (response.ok) {
+                        return response.json();
+                    }
+                    throw new Error('No subtitle data');
+                })
+                .then(data => {
+                    if (data.timestamp && data.timestamp > lastTimestamp) {
+                        lastTimestamp = data.timestamp;
+                        
+                        if (data.action === 'clear') {
+                            subtitleOverlay.clearSubtitles();
+                        } else if (data.original && data.translated) {
+                            subtitleOverlay.addSubtitle(data.original, data.translated);
+                        }
+                    }
+                })
+                .catch(error => {
+                    // 파일이 없거나 오류시 무시
+                });
+        }
+
+        // 페이지 로드 완료
+        window.addEventListener('DOMContentLoaded', () => {
+            console.log('자막 오버레이 로드 완료');
+            
+            // ESC로 종료만 가능
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    // Electron에서 창 닫기
+                    if (window.electronAPI) {
+                        window.electronAPI.closeWindow();
+                    }
+                }
+            });
+            
+            // 자막 데이터 폴링 시작 (0.5초마다)
+            setInterval(pollSubtitleData, 500);
+            
+            // 자동 테스트 (개발용)
+            // setTimeout(() => testSubtitle1(), 2000);
+            // setTimeout(() => testSubtitle2(), 5000);
+        });
+    </script>
+</body>
+</html>
